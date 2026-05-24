@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and game progress",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "coins": { "type": "integer" },
+        "totalTaps": { "type": "integer" },
+        "level": { "type": "integer" },
+        "currentFrame": { "type": "string" },
+        "currentBackground": { "type": "string" },
+        "inventory": { "type": "array" },
+        "lastActive": { "type": "string", "format": "date-time" },
+        "isAdmin": { "type": "boolean" }
+      },
+      "required": ["uid", "coins", "level"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Frames or Backgrounds available in the shop",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["frame", "background"] },
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "price": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "name", "url", "price"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User data and progress"
+    },
+    "assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Shop items"
+    }
+  }
+}

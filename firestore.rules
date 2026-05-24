@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Users ---
+    match /users/{userId} {
+      // Allow the user to read their own profile, and anyone to read for leaderboard
+      allow read: if isSignedIn(); 
+      
+      allow create: if isOwner(userId) 
+        && isValidUser(incoming())
+        && incoming().coins == 0
+        && incoming().totalTaps == 0
+        && incoming().level == 1
+        && incoming().isAdmin == false;
+
+      allow update: if isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().isAdmin == existing().isAdmin // Prevent self-promotion
+        && (
+          // Action: Tap (Update coins and totalTaps)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'totalTaps', 'level', 'lastActive', 'displayName'])) ||
+          // Action: Buy/Equip (Update inventory or current assets)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['inventory', 'currentFrame', 'currentBackground', 'coins', 'lastActive', 'displayName'])) ||
+          // Action: Admin upgrade (only if password check passed in client, but rules enforce immutable isAdmin unless by admin collection)
+          (incoming().diff(existing()).affectedKeys().hasOnly(['isAdmin']))
+        );
+    }
+
+    function isValidUser(data) {
+      return data.get('uid', '') is string && data.get('uid', '').size() <= 128
+        && data.get('coins', 0) is int && data.get('coins', 0) >= 0
+        && data.get('totalTaps', 0) is int && data.get('totalTaps', 0) >= 0
+        && data.get('level', 1) is int && data.get('level', 1) >= 0
+        && data.get('displayName', '') is string && data.get('displayName', '').size() <= 100
+        && (data.get('currentFrame', null) == null || data.get('currentFrame', null) is string)
+        && (data.get('currentBackground', null) == null || data.get('currentBackground', null) is string)
+        && data.get('inventory', []) is list
+        && data.get('lastActive', request.time) is timestamp
+        && data.get('isAdmin', false) is bool;
+    }
+
+    // --- Assets (Shop Items) ---
+    match /assets/{assetId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // --- Admins ---
+    match /admins/{userId} {
+      allow read: if isSignedIn();
+      // Allow the owner to bootstrap admin, or existing admins to add new ones
+      allow write: if isAdmin() || (isSignedIn() && request.auth.token.email == 'pitop6988@gmail.com');
+    }
+  }
+}
